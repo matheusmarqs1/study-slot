@@ -129,7 +129,7 @@ Response:
 - The overlap check happens in the service and is not safe under concurrent requests yet.
 - A reservation can only be cancelled through `PATCH /api/v1/reservations/{id}/cancel`. The status changes to `CANCELLED`.
 - Cancelling and rescheduling share the same rule: the reservation must be `ACTIVE` and its **current** start time must be more than 2 hours away. Rescheduling is checked against the saved start time, not the new one, so a late reservation cannot be moved and then cancelled.
-- Reservations can only be created for active rooms.
+- Reservations can only be created or rescheduled for active rooms. Cancelling is still allowed after a room is deactivated.
 
 ### Error handling
 
@@ -153,18 +153,20 @@ Errors share one JSON format. `errors` is only present for validation failures.
 | 400    | Request body fails validation                                        | `Validation failed` (plus `errors`) |
 | 400    | Malformed JSON, wrong types or invalid enum/date format              | `Malformed JSON request`           |
 | 404    | Room, user or reservation id does not exist                          | `Room with id 9999 not found`      |
-| 409    | Duplicate e-mail, or deleting a room or user that has reservations   | `Data integrity violation`         |
+| 409    | Deleting a room or user that has reservations                        | `Data integrity violation`         |
+| 409    | Creating or updating a user with an e-mail already in use            | `The email is already in use`      |
 | 409    | Reservation overlaps an active reservation in the same room          | `The room is already reserved for the given time range` |
 | 409    | Cancelling or rescheduling a reservation that is not active          | `Only active reservations can be changed` |
 | 409    | Cancelling or rescheduling less than 2 hours before it starts        | `Reservations can only be changed up to 2 hours before the start time` |
-| 409    | Creating a reservation for an inactive room                          | `Cannot create a reservation for an inactive room` |
+| 409    | Creating or rescheduling a reservation for an inactive room          | `Cannot create or update a reservation for an inactive room` |
 
 ### Current limitations
 
 - Unexpected server errors are not handled globally and fall back to Spring's default error body.
 - Invalid path variables (e.g. `GET /api/v1/rooms/abc`) and unknown routes also return Spring's default error body instead of the standard format.
 - `DELETE` on a reservation ignores the cancellation rules. It will be restricted to administrators once authentication is added.
-- Deactivating a room does not affect its existing reservations: they stay `ACTIVE` and can still be rescheduled.
+- Deactivating a room does not cancel its existing reservations: they stay `ACTIVE` and can be cancelled, but not rescheduled.
+- E-mail uniqueness is case-sensitive: `Ana@email.com` and `ana@email.com` are accepted as different addresses.
 
 ## Database schema
 
