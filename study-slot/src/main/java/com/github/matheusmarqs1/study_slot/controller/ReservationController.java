@@ -63,7 +63,7 @@ public class ReservationController {
         @ApiResponse(responseCode = "201", description = "Reservation created successfully"),
         @ApiResponse(responseCode = "400", description = "Invalid request data", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
         @ApiResponse(responseCode = "404", description = "User or Room not found", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "409", description = "Reservation conflicts with existing reservations", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+        @ApiResponse(responseCode = "409", description = "Reservation cannot be created due to business rules", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PostMapping 
     public ResponseEntity<ReservationResponse> create(@Valid @RequestBody CreateReservationRequest request){
@@ -77,7 +77,7 @@ public class ReservationController {
         @ApiResponse(responseCode = "200", description = "Reservation updated successfully"),
         @ApiResponse(responseCode = "400", description = "Invalid request data", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
         @ApiResponse(responseCode = "404", description = "Reservation not found", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "409", description = "Reservation conflicts with existing reservations", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+        @ApiResponse(responseCode = "409", description = "Reservation cannot be updated due to business rules", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     })
     @PutMapping("/{id}")
     public ResponseEntity<ReservationResponse> update(@PathVariable Long id, @Valid @RequestBody UpdateReservationRequest request){

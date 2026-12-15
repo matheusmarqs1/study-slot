@@ -23,7 +23,7 @@ import com.github.matheusmarqs1.study_slot.repository.UserRepository;
 @Service
 public class ReservationService {
     
-    private static final Duration MIN_CANCELLATION_NOTICE = Duration.ofHours(2);
+    private static final Duration MIN_CHANGE_NOTICE = Duration.ofHours(2);
 
     private final ReservationRepository reservationRepository;
     private final UserRepository userRepository;
@@ -49,6 +49,9 @@ public class ReservationService {
         User user = userRepository.findById(request.userId()).orElseThrow(() -> new ResourceNotFoundException("User", request.userId()));
         Room room = roomRepository.findById(request.roomId()).orElseThrow(() -> new ResourceNotFoundException("Room", request.roomId()));
 
+        if(room.getActive() == null || !room.getActive()) {
+            throw new BusinessRuleException("Cannot create a reservation for an inactive room");
+        }
         checkNoOverlap(null, room.getId(), request.startsAt(), request.endsAt());
 
         Reservation reservation = Reservation.builder()
@@ -63,6 +66,8 @@ public class ReservationService {
     public ReservationResponse update(Long id, UpdateReservationRequest request){
         Reservation existingReservation = reservationRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Reservation", id));
 
+        checkCanBeChanged(existingReservation);
+
         checkNoOverlap(id, existingReservation.getRoom().getId(), request.startsAt(), request.endsAt());
 
         existingReservation.setStartsAt(request.startsAt());
@@ -72,12 +77,8 @@ public class ReservationService {
 
     public ReservationResponse cancel(Long id){
         Reservation existingReservation = reservationRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Reservation", id));
-        if(existingReservation.getStatus() != ReservationStatus.ACTIVE) {
-            throw new BusinessRuleException("Only active reservations can be cancelled");
-        }
-        if(!Instant.now().isBefore(existingReservation.getStartsAt().minus(MIN_CANCELLATION_NOTICE))){
-            throw new BusinessRuleException("Reservations can only be cancelled up to " + MIN_CANCELLATION_NOTICE.toHours() + " hours before the start time");
-        }
+        
+        checkCanBeChanged(existingReservation);
 
         existingReservation.setStatus(ReservationStatus.CANCELLED);
         return ReservationResponse.from(reservationRepository.save(existingReservation));
@@ -99,5 +100,15 @@ public class ReservationService {
             throw new BusinessRuleException("The room is already reserved for the given time range");
         }
     }
-}
 
+    private void checkCanBeChanged(Reservation reservation){
+        if(reservation.getStatus() != ReservationStatus.ACTIVE) {
+            throw new BusinessRuleException("Only active reservations can be changed");
+        }
+        
+        if(!Instant.now().isBefore(reservation.getStartsAt().minus(MIN_CHANGE_NOTICE))){
+            throw new BusinessRuleException("Reservations can only be changed up to " + MIN_CHANGE_NOTICE.toHours() + " hours before the start time");
+        }
+
+    }
+}
