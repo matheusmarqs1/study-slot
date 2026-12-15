@@ -8,6 +8,7 @@ import com.github.matheusmarqs1.study_slot.dto.request.CreateUserRequest;
 import com.github.matheusmarqs1.study_slot.dto.request.UpdateUserRequest;
 import com.github.matheusmarqs1.study_slot.dto.response.UserResponse;
 import com.github.matheusmarqs1.study_slot.entity.User;
+import com.github.matheusmarqs1.study_slot.exception.BusinessRuleException;
 import com.github.matheusmarqs1.study_slot.exception.ResourceNotFoundException;
 import com.github.matheusmarqs1.study_slot.repository.UserRepository;
 
@@ -30,6 +31,8 @@ public class UserService {
     }
 
     public UserResponse create(CreateUserRequest request){
+        checkEmailIsUnique(request.email(), null);
+
         User user = User.builder()
                 .name(request.name())
                 .email(request.email())
@@ -39,6 +42,9 @@ public class UserService {
 
     public UserResponse update(Long id, UpdateUserRequest request){
         User existingUser = userRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
+        
+        checkEmailIsUnique(request.email(), id);
+
         existingUser.setName(request.name());
         existingUser.setEmail(request.email());
         return UserResponse.from(userRepository.save(existingUser));
@@ -49,5 +55,12 @@ public class UserService {
             throw new ResourceNotFoundException("User", id);
         }
         userRepository.deleteById(id);
+    }
+
+    private void checkEmailIsUnique(String email, Long userId){
+        boolean duplicateEmailExists = userId == null ? userRepository.existsByEmail(email) : userRepository.existsByEmailAndIdNot(email, userId);
+        if(duplicateEmailExists) {
+            throw new BusinessRuleException("The email is already in use");
+        }
     }
 }
