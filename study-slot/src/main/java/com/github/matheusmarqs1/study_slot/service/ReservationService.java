@@ -49,9 +49,7 @@ public class ReservationService {
         User user = userRepository.findById(request.userId()).orElseThrow(() -> new ResourceNotFoundException("User", request.userId()));
         Room room = roomRepository.findById(request.roomId()).orElseThrow(() -> new ResourceNotFoundException("Room", request.roomId()));
 
-        if(room.getActive() == null || !room.getActive()) {
-            throw new BusinessRuleException("Cannot create a reservation for an inactive room");
-        }
+        checkRoomIsActive(room);
         checkNoOverlap(null, room.getId(), request.startsAt(), request.endsAt());
 
         Reservation reservation = Reservation.builder()
@@ -65,6 +63,8 @@ public class ReservationService {
 
     public ReservationResponse update(Long id, UpdateReservationRequest request){
         Reservation existingReservation = reservationRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Reservation", id));
+
+        checkRoomIsActive(existingReservation.getRoom());
 
         checkCanBeChanged(existingReservation);
 
@@ -110,5 +110,11 @@ public class ReservationService {
             throw new BusinessRuleException("Reservations can only be changed up to " + MIN_CHANGE_NOTICE.toHours() + " hours before the start time");
         }
 
+    }
+
+    private void checkRoomIsActive(Room room){
+        if(room.getActive() == null || !room.getActive()) {
+            throw new BusinessRuleException("Cannot create or update a reservation for an inactive room");
+        }
     }
 }
