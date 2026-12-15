@@ -94,14 +94,14 @@ Request and response bodies are DTOs, and request bodies are validated with Bean
 
 #### Create a reservation
 
-The user and room are sent by id. `startsAt` must be in the future and `endsAt` must be after `startsAt`. New reservations start as `ACTIVE`.
+The user and room are sent by id. `startsAt` must be in the future and `endsAt` must be after `startsAt`. The room must be active. New reservations start as `ACTIVE`.
 
 ```json
 {
   "userId": 1,
   "roomId": 1,
-  "startsAt": "2026-12-05T10:00:00Z",
-  "endsAt": "2026-12-05T11:00:00Z"
+  "startsAt": "2027-03-10T10:00:00Z",
+  "endsAt": "2027-03-10T11:00:00Z"
 }
 ```
 
@@ -112,14 +112,14 @@ Response:
   "id": 1,
   "user": { "id": 1, "name": "Maria Souza" },
   "room": { "id": 1, "name": "Study Room 01" },
-  "startsAt": "2026-12-05T10:00:00Z",
-  "endsAt": "2026-12-05T11:00:00Z",
+  "startsAt": "2027-03-10T10:00:00Z",
+  "endsAt": "2027-03-10T11:00:00Z",
   "status": "ACTIVE",
   "createdAt": "2026-11-16T15:00:00Z"
 }
 ```
 
-`PUT /api/v1/reservations/{id}` only reschedules: it accepts `startsAt` and `endsAt`. The status is not editable through it.
+`PUT /api/v1/reservations/{id}` only reschedules: it accepts `startsAt` and `endsAt`. The status is not editable through it. Rescheduling follows the same rules as cancelling (see [Business rules](#business-rules)).
 
 ### Business rules
 
@@ -127,7 +127,9 @@ Response:
 - Back-to-back reservations are allowed: one ending at 11:00 does not conflict with one starting at 11:00.
 - `CANCELLED` reservations do not block the room.
 - The overlap check happens in the service and is not safe under concurrent requests yet.
-- A reservation can only be cancelled through `PATCH /api/v1/reservations/{id}/cancel`, and only if it is `ACTIVE` and starts more than 2 hours from now. The status changes to `CANCELLED`.
+- A reservation can only be cancelled through `PATCH /api/v1/reservations/{id}/cancel`. The status changes to `CANCELLED`.
+- Cancelling and rescheduling share the same rule: the reservation must be `ACTIVE` and its **current** start time must be more than 2 hours away. Rescheduling is checked against the saved start time, not the new one, so a late reservation cannot be moved and then cancelled.
+- Reservations can only be created for active rooms.
 
 ### Error handling
 
@@ -153,12 +155,16 @@ Errors share one JSON format. `errors` is only present for validation failures.
 | 404    | Room, user or reservation id does not exist                          | `Room with id 9999 not found`      |
 | 409    | Duplicate e-mail, or deleting a room or user that has reservations   | `Data integrity violation`         |
 | 409    | Reservation overlaps an active reservation in the same room          | `The room is already reserved for the given time range` |
-| 409    | Cancelling a reservation that is not active                          | `Only active reservations can be cancelled` |
-| 409    | Cancelling a reservation less than 2 hours before it starts          | `Reservations can only be cancelled up to 2 hours before the start time` |
+| 409    | Cancelling or rescheduling a reservation that is not active          | `Only active reservations can be changed` |
+| 409    | Cancelling or rescheduling less than 2 hours before it starts        | `Reservations can only be changed up to 2 hours before the start time` |
+| 409    | Creating a reservation for an inactive room                          | `Cannot create a reservation for an inactive room` |
 
 ### Current limitations
 
 - Unexpected server errors are not handled globally and fall back to Spring's default error body.
+- Invalid path variables (e.g. `GET /api/v1/rooms/abc`) and unknown routes also return Spring's default error body instead of the standard format.
+- `DELETE` on a reservation ignores the cancellation rules. It will be restricted to administrators once authentication is added.
+- Deactivating a room does not affect its existing reservations: they stay `ACTIVE` and can still be rescheduled.
 
 ## Database schema
 
