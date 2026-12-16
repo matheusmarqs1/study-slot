@@ -1,11 +1,11 @@
 # Study Slot
 
-A study room reservation backend built with Spring Boot. Early stage: the database schema is defined and CRUD endpoints with DTOs, request validation, global error handling, and reservation rules (no overlaps, cancellation with minimum notice) are available for rooms, users, and reservations. The API is documented with OpenAPI (Swagger UI).
+A study room reservation backend built with Spring Boot. Early stage: the database schema is defined and CRUD endpoints with DTOs, request validation, global error handling, and reservation rules (no overlaps, cancellation with minimum notice) are available for rooms, users, and reservations. The API is documented with OpenAPI (Swagger UI) and protected with HTTP Basic (a temporary step before JWT).
 
 ## Stack
 
 - Java 21
-- Spring Boot 4.1.2 (Web MVC, Data JPA, Validation)
+- Spring Boot 4.1.2 (Web MVC, Data JPA, Validation, Security)
 - PostgreSQL 18
 - Flyway (schema migrations)
 - Lombok
@@ -32,6 +32,21 @@ Once the application is running, the API documentation is available at:
 
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - OpenAPI spec (JSON): http://localhost:8080/api-docs
+
+## Authentication
+
+All `/api/v1` routes require HTTP Basic authentication. Swagger UI and the OpenAPI spec are public.
+
+For now there is a single user, created by Spring Boot:
+
+- Username: `user`
+- Password: generated on each startup and printed in the log, after `Using generated security password`
+
+```bash
+curl -u user:<password-from-log> http://localhost:8080/api/v1/rooms
+```
+
+CSRF protection is disabled. HTTP Basic is a temporary step until JWT authentication is in place.
 
 ## API
 
@@ -162,6 +177,8 @@ Errors share one JSON format. `errors` is only present for validation failures.
 
 ### Current limitations
 
+- Users created through the API cannot log in yet, and there are no roles.
+- `401` responses do not follow the standard error format.
 - Unexpected server errors are not handled globally and fall back to Spring's default error body.
 - Invalid path variables (e.g. `GET /api/v1/rooms/abc`) and unknown routes also return Spring's default error body instead of the standard format.
 - `DELETE` on a reservation ignores the cancellation rules. It will be restricted to administrators once authentication is added.
