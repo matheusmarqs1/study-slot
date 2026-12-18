@@ -12,6 +12,10 @@ public record CreateUserRequest(
         @NotBlank(message = "Email is required")
         @Size(max = 160, message = "Email cannot exceed 160 characters")
         @Email(message = "Email is invalid")
-        String email
-) {
+        String email,
+
+        @NotBlank(message = "Password is required")
+        @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
+        String password
+) {     
 }
