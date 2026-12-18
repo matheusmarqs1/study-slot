@@ -28,6 +28,8 @@ Run the application (from the `study-slot/` directory):
 
 Flyway applies the migrations on startup. Connection settings live in `study-slot/src/main/resources/application.properties`.
 
+> **Upgrading from an older version?** The migrations were reorganized while the project was still in early development. If you already ran the database before authentication was added, recreate it with `docker compose down -v` and start it again.
+
 Once the application is running, the API documentation is available at:
 
 - Swagger UI: http://localhost:8080/swagger-ui.html
@@ -35,16 +37,21 @@ Once the application is running, the API documentation is available at:
 
 ## Authentication
 
-All `/api/v1` routes require HTTP Basic authentication. Swagger UI and the OpenAPI spec are public.
+All `/api/v1` routes require HTTP Basic authentication, except `POST /api/v1/users` (sign-up). Swagger UI and the OpenAPI spec are public.
 
-For now there is a single user, created by Spring Boot:
-
-- Username: `user`
-- Password: generated on each startup and printed in the log, after `Using generated security password`
+The username is the user's **e-mail**. Passwords are stored as BCrypt hashes and are never returned by the API. Every new user gets the `USER` role; the role cannot be chosen at sign-up.
 
 ```bash
-curl -u user:<password-from-log> http://localhost:8080/api/v1/rooms
+# sign up (public)
+curl -X POST http://localhost:8080/api/v1/users \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Maria Souza", "email": "maria.souza@email.com", "password": "my-password-123"}'
+
+# call a protected route
+curl -u maria.souza@email.com:my-password-123 http://localhost:8080/api/v1/rooms
 ```
+
+Missing or wrong credentials return `401`.
 
 CSRF protection is disabled. HTTP Basic is a temporary step until JWT authentication is in place.
 
@@ -103,9 +110,13 @@ Request and response bodies are DTOs, and request bodies are validated with Bean
 
 #### Create a user
 
+This route is public. `password` must have 8 to 72 characters (see [Current limitations](#current-limitations)). The response includes the user's `role` and never the password.
+
 ```json
-{ "name": "Maria Souza", "email": "maria.souza@email.com" }
+{ "name": "Maria Souza", "email": "maria.souza@email.com", "password": "my-password-123" }
 ```
+
+`PUT /api/v1/users/{id}` updates only `name` and `email`.
 
 #### Create a reservation
 
@@ -177,7 +188,9 @@ Errors share one JSON format. `errors` is only present for validation failures.
 
 ### Current limitations
 
-- Users created through the API cannot log in yet, and there are no roles.
+- Roles (`USER`, `ADMIN`) are stored but not enforced yet: any authenticated user can call any protected route, and there is no way to create an administrator.
+- A user's password cannot be changed yet.
+- Passwords longer than 72 bytes (the BCrypt limit) cause a server error. Accented characters take more than one byte, so the limit can be reached with fewer than 72 characters.
 - `401` responses do not follow the standard error format.
 - Unexpected server errors are not handled globally and fall back to Spring's default error body.
 - Invalid path variables (e.g. `GET /api/v1/rooms/abc`) and unknown routes also return Spring's default error body instead of the standard format.
@@ -187,8 +200,8 @@ Errors share one JSON format. `errors` is only present for validation failures.
 
 ## Database schema
 
-Defined in `V1__criar_tabelas.sql`:
+Defined in `V1__create_tables.sql` and `V2__add_auth_to_users.sql`:
 
-- `users`: name, unique email
+- `users`: name, unique email, password hash, role (`USER` or `ADMIN`)
 - `room`: name, capacity (> 0), active flag
 - `reservation`: user, room, status (`ACTIVE`, `CANCELLED`, `COMPLETED`), start/end time (end must be after start)
