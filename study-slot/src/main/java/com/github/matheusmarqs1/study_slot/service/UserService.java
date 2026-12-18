@@ -2,6 +2,7 @@ package com.github.matheusmarqs1.study_slot.service;
 
 import java.util.List;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.github.matheusmarqs1.study_slot.dto.request.CreateUserRequest;
@@ -16,8 +17,11 @@ import com.github.matheusmarqs1.study_slot.repository.UserRepository;
 public class UserService {
     private final UserRepository userRepository;
 
-    public UserService(UserRepository userRepository) {
+    private final PasswordEncoder passwordEncoder;
+
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<UserResponse> findAll(){
@@ -36,6 +40,7 @@ public class UserService {
         User user = User.builder()
                 .name(request.name())
                 .email(request.email())
+                .passwordHash(passwordEncoder.encode(request.password()))
                 .build();
         return UserResponse.from(userRepository.save(user));
     }
