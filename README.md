@@ -1,6 +1,6 @@
 # Study Slot
 
-A study room reservation backend built with Spring Boot. Early stage: the database schema is defined and CRUD endpoints with DTOs, request validation, global error handling, and reservation rules (no overlaps, cancellation with minimum notice) are available for rooms, users, and reservations. The API is documented with OpenAPI (Swagger UI) and protected with HTTP Basic (a temporary step before JWT).
+A study room reservation backend built with Spring Boot. Early stage: the database schema is defined and CRUD endpoints with DTOs, request validation, global error handling, and reservation rules (no overlaps, cancellation with minimum notice) are available for rooms, users, and reservations. The API is documented with OpenAPI (Swagger UI) and protected with HTTP Basic. A JWT login endpoint is in progress.
 
 ## Stack
 
@@ -10,6 +10,7 @@ A study room reservation backend built with Spring Boot. Early stage: the databa
 - Flyway (schema migrations)
 - Lombok
 - springdoc-openapi (Swagger UI)
+- jjwt (JSON Web Tokens)
 - Maven
 
 ## Getting started
@@ -20,6 +21,14 @@ Start the database:
 docker compose up -d
 ```
 
+Create the environment file with the JWT secret (it is git-ignored):
+
+```bash
+cp study-slot/.env.example study-slot/.env
+```
+
+Then replace `CHANGE_ME` in `study-slot/.env` with a generated secret (`openssl rand -base64 32`). The application does not start without a secret of at least 32 bytes.
+
 Run the application (from the `study-slot/` directory):
 
 ```bash
@@ -27,6 +36,8 @@ Run the application (from the `study-slot/` directory):
 ```
 
 Flyway applies the migrations on startup. Connection settings live in `study-slot/src/main/resources/application.properties`.
+
+The `.env` file is looked up in the working directory, so start the application from `study-slot/` or from the repository root. In an IDE, open the repository root folder.
 
 > **Upgrading from an older version?** The migrations were reorganized while the project was still in early development. If you already ran the database before authentication was added, recreate it with `docker compose down -v` and start it again.
 
@@ -37,7 +48,7 @@ Once the application is running, the API documentation is available at:
 
 ## Authentication
 
-All `/api/v1` routes require HTTP Basic authentication, except `POST /api/v1/users` (sign-up). Swagger UI and the OpenAPI spec are public.
+All `/api/v1` routes require HTTP Basic authentication, except `POST /api/v1/users` (sign-up) and `POST /api/v1/auth/login`. Swagger UI and the OpenAPI spec are public.
 
 The username is the user's **e-mail**. Passwords are stored as BCrypt hashes and are never returned by the API. Every new user gets the `USER` role; the role cannot be chosen at sign-up.
 
@@ -53,7 +64,25 @@ curl -u maria.souza@email.com:my-password-123 http://localhost:8080/api/v1/rooms
 
 Missing or wrong credentials return `401`.
 
-CSRF protection is disabled. HTTP Basic is a temporary step until JWT authentication is in place.
+### Login (JWT)
+
+`POST /api/v1/auth/login` checks the e-mail and password and returns a signed JWT. The token carries the e-mail (`sub`), the `role`, and the issue and expiration times. It is valid for the time set in `jwt.expiration` (default `1h`).
+
+```bash
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "maria.souza@email.com", "password": "my-password-123"}'
+```
+
+```json
+{ "token": "eyJhbGciOiJIUzI1NiJ9..." }
+```
+
+A wrong password and an unknown e-mail return the same `401`, so the response does not reveal which e-mails exist.
+
+**The token is not accepted by the API yet.** Protected routes still require HTTP Basic until the JWT filter is added.
+
+CSRF protection is disabled. HTTP Basic is a temporary step until the JWT filter replaces it.
 
 ## API
 
@@ -179,6 +208,7 @@ Errors share one JSON format. `errors` is only present for validation failures.
 | 400    | Request body fails validation                                        | `Validation failed` (plus `errors`) |
 | 400    | Malformed JSON, wrong types or invalid enum/date format              | `Malformed JSON request`           |
 | 404    | Room, user or reservation id does not exist                          | `Room with id 9999 not found`      |
+| 401    | Login with a wrong password or an unknown e-mail                     | generic message, does not say which one is wrong |
 | 409    | Deleting a room or user that has reservations                        | `Data integrity violation`         |
 | 409    | Creating or updating a user with an e-mail already in use            | `The email is already in use`      |
 | 409    | Reservation overlaps an active reservation in the same room          | `The room is already reserved for the given time range` |
@@ -191,7 +221,8 @@ Errors share one JSON format. `errors` is only present for validation failures.
 - Roles (`USER`, `ADMIN`) are stored but not enforced yet: any authenticated user can call any protected route, and there is no way to create an administrator.
 - A user's password cannot be changed yet.
 - Passwords longer than 72 bytes (the BCrypt limit) cause a server error. Accented characters take more than one byte, so the limit can be reached with fewer than 72 characters.
-- `401` responses do not follow the standard error format.
+- `401` responses from protected routes (missing or invalid credentials) do not follow the standard error format. Only login failures do.
+- The JWT is issued but not validated yet, and the login `401` message comes from Spring and changes with the JVM language.
 - Unexpected server errors are not handled globally and fall back to Spring's default error body.
 - Invalid path variables (e.g. `GET /api/v1/rooms/abc`) and unknown routes also return Spring's default error body instead of the standard format.
 - `DELETE` on a reservation ignores the cancellation rules. It will be restricted to administrators once authentication is added.
